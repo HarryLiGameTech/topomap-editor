@@ -46,6 +46,7 @@ npm run preview    # serve the production build locally
 | Action | Result |
 |--------|--------|
 | **Left-click** on empty space | Place a node and type its name in the focused Label field |
+| Hover over a node | Show its label (labels are hidden otherwise) |
 | **Left-click** on a node | Select it (highlighted in white) |
 | **Left-click** on a second node | Select the pair for connection |
 | **Right-click** with 2 nodes selected | Connect them with an edge |
@@ -69,7 +70,7 @@ Choose the node type before placement or in Node Properties. The next placement 
 
 | Field | Description |
 |-------|-------------|
-| Label | Free-text name displayed below the node |
+| Label | Free-text name, shown below the node while the cursor hovers over it |
 | Position X / Y | Numeric coordinates (editable directly) |
 | Color | Choose from 5 preset colours |
 | DSL fields | Add any number of String, Number, Bool, or homogeneous List fields |

@@ -62,6 +62,14 @@ function hitTestTriangle(t: SketchMapNode, px: number, py: number): boolean {
   return Math.hypot(px - t.x, py - t.y) <= HIT_RADIUS;
 }
 
+/** Topmost node under the point — the same node a click there would select. */
+function nodeAt(triangles: SketchMapNode[], { x, y }: Point): SketchMapNode | undefined {
+  for (let i = triangles.length - 1; i >= 0; i--) {
+    if (hitTestTriangle(triangles[i], x, y)) return triangles[i];
+  }
+  return undefined;
+}
+
 function hitTestLine(
   line: SketchMapEdge,
   triangles: SketchMapNode[],
@@ -136,15 +144,26 @@ function drawTriangleShape(
   ctx.strokeStyle = selected ? '#ffffff' : 'rgba(0,0,0,0.45)';
   ctx.lineWidth   = selected ? 2.5 : 1.5;
   ctx.stroke();
+}
 
-  // Label below triangle
-  if (label) {
-    ctx.fillStyle  = '#2d3436';
-    ctx.font       = 'bold 11px system-ui, sans-serif';
-    ctx.textAlign  = 'center';
-    ctx.textBaseline = 'top';
-    ctx.fillText(label, x, y + R + 5, 100);
-  }
+/**
+ * Label below a node. Only the hovered node's label is drawn, after everything
+ * else, so it gets a backing plate to stay legible over edges, nodes and images.
+ */
+function drawNodeLabel(ctx: CanvasRenderingContext2D, t: SketchMapNode) {
+  const { x, y, label } = t;
+  if (!label.trim()) return;
+
+  ctx.font         = 'bold 11px system-ui, sans-serif';
+  ctx.textAlign    = 'center';
+  ctx.textBaseline = 'top';
+  const top   = y + CIRCUMRADIUS + 5;
+  const width = ctx.measureText(label).width;
+
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.fillRect(x - width / 2 - 4, top - 2, width + 8, 15);
+  ctx.fillStyle = '#2d3436';
+  ctx.fillText(label, x, top);
 }
 
 function lighten(hex: string): string {
@@ -204,6 +223,11 @@ export function CanvasEditor({ store }: Props) {
 
   const dragRef = useRef<SelectionDrag | null>(null);
   const [box, setBox] = useState<ReturnType<typeof selectionBox> | null>(null);
+
+  // Hover is view-only state. Keeping it in refs lets pointer moves redraw the
+  // canvas only when the hovered node changes, without re-rendering React.
+  const hoverPointRef = useRef<Point | null>(null);
+  const hoveredIdRef  = useRef<string | null>(null);
 
   // Background image — local state, not part of map data
   const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null);
@@ -290,6 +314,12 @@ export function CanvasEditor({ store }: Props) {
       }
     }
 
+    // Hovered node label, on top of everything else. Resolved from the pointer
+    // position so it follows nodes that are added, moved or deleted under it.
+    const hovered = hoverPointRef.current ? nodeAt(triangles, hoverPointRef.current) : undefined;
+    hoveredIdRef.current = hovered?.id ?? null;
+    if (hovered) drawNodeLabel(ctx, hovered);
+
     ctx.restore();
   }, [bgImage, overlayOpacity, state]);
 
@@ -327,11 +357,10 @@ export function CanvasEditor({ store }: Props) {
 
   const clickAt = ({ x, y }: Point, additive: boolean) => {
     const { triangles, lines, selection } = state;
-    for (let i = triangles.length - 1; i >= 0; i--) {
-      if (hitTestTriangle(triangles[i], x, y)) {
-        selectTriangle(triangles[i].id, additive);
-        return;
-      }
+    const node = nodeAt(triangles, { x, y });
+    if (node) {
+      selectTriangle(node.id, additive);
+      return;
     }
     if (additive) return;
 
@@ -374,7 +403,14 @@ export function CanvasEditor({ store }: Props) {
     }
   };
 
+  const updateHover = (point: Point | null) => {
+    hoverPointRef.current = point;
+    const id = point ? nodeAt(state.triangles, point)?.id ?? null : null;
+    if (id !== hoveredIdRef.current) drawRef.current();
+  };
+
   const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (event.isPrimary) updateHover(canvasPoint(event));
     const gesture = dragRef.current;
     if (gesture?.pointerId !== event.pointerId) return;
     const end = canvasPoint(event);
@@ -442,6 +478,9 @@ export function CanvasEditor({ store }: Props) {
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerLeave={(event) => {
+          if (event.isPrimary) updateHover(null);
+        }}
         onLostPointerCapture={(event) => {
           if (dragRef.current?.pointerId === event.pointerId) cancelDrag();
         }}
